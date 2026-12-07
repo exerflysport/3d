@@ -7,7 +7,9 @@
  *
  * Optional data attributes:
  *   data-src         GLB/GLTF url (required)
- *   data-bg          background colour, default #f5f5f5
+ *   data-bg          background colour, default #f5f5f5; "transparent" shows the page behind
+ *   data-scrollzoom  "true" lets the plain scroll wheel zoom; by default the wheel scrolls the page
+ *                    and pinch or Ctrl/Cmd + scroll zooms
  *   data-autorotate  "false" to disable the slow idle spin
  *   data-angle       starting view "azimuth,elevation" in degrees, default "-35,18"
  *   data-zoom        starting distance multiplier, default 1 (lower = closer)
@@ -80,16 +82,23 @@ class ExfViewer {
     this.zoom = parseFloat(el.dataset.zoom || '1');
     this.visible = false; this.needsRender = true;
     el.style.setProperty('--exf-bg', this.bg);
+    this.scrollZoom = el.dataset.scrollzoom === 'true';
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', el.dataset.label || '3D product model. Drag to rotate, scroll or pinch to zoom.');
     this.buildDOM(); this.buildScene(); this.load();
+  }
+
+  hintText() {
+    if (window.matchMedia && matchMedia('(pointer:coarse)').matches) return 'Drag to rotate · Pinch to zoom';
+    if (this.scrollZoom) return 'Drag to rotate · Scroll to zoom';
+    return 'Drag to rotate · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl') + ' + scroll to zoom';
   }
 
   buildDOM() {
     const el = this.el;
     el.insertAdjacentHTML('beforeend', `
       <div class="exf-load"><div class="exf-bar"><i></i></div><div class="exf-txt">Loading 3D model</div></div>
-      <div class="exf-hint">Drag to rotate · Scroll to zoom</div>
+      <div class="exf-hint">${this.hintText()}</div>
       <div class="exf-ui">
         <button class="exf-btn" data-a="spin" aria-label="Toggle auto-rotate" title="Auto-rotate">${ICONS.spin}</button>
         <button class="exf-btn" data-a="reset" aria-label="Reset view" title="Reset view">${ICONS.reset}</button>
@@ -109,15 +118,22 @@ class ExfViewer {
   }
 
   buildScene() {
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    const transparent = this.bg === 'transparent';
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: transparent, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.setClearColor(this.bg);
+    if (transparent) r.setClearColor(0x000000, 0); else r.setClearColor(this.bg);
     this.el.prepend(r.domElement);
+    if (!this.scrollZoom) {
+      r.domElement.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) return;          // pinch-zoom and Ctrl/Cmd + scroll still zoom
+        e.stopImmediatePropagation();                // plain wheel scrolls the page
+      }, { capture: true });
+    }
 
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(r);
