@@ -25,7 +25,7 @@
  *   data-color       starting colour when the page has no active swatch, default the first in data-colors
  *   data-swatches    "true" also shows colour dots inside the viewer (off by default)
  *   data-addon       optional accessory model shown with a button, e.g. the Powerbox under the Motorized RackFly
- *   data-addon-label button name, default "Powerbox" ("Add Powerbox" / "Remove Powerbox")
+ *   data-addon-label button name, default "Powerbox" ("Show Powerbox" / "Hide Powerbox")
  *   data-addon-pos   accessory position "x,y,z" in metres, in the main model's own (GLB) coordinates
  *   data-addon-rot   accessory rotation in degrees: "ry" (turn) or "rx,ry" (tilt about X, then turn)
  *   data-addon-weight accessory weight shown with Specifications, e.g. "25 lbs (11.3 kg)"
@@ -51,6 +51,7 @@ const CSS = `
 .exf-viewer .exf-bar{width:160px;height:2px;background:rgba(30,30,30,.12);overflow:hidden}
 .exf-viewer .exf-bar i{display:block;height:100%;width:0;background:#1e1e1e;transition:width .2s ease}
 .exf-viewer .exf-txt{font-size:12px;font-weight:300;letter-spacing:.12em;text-transform:uppercase;color:#1e1e1e}
+.exf-viewer{container-type:inline-size}
 .exf-viewer .exf-ui{position:absolute;right:12px;bottom:12px;display:flex;gap:8px;opacity:0;transition:opacity .4s ease}
 .exf-viewer.ready .exf-ui{opacity:1}
 .exf-viewer .exf-btn{width:36px;height:36px;border:1px solid rgba(30,30,30,.15);background:rgba(255,255,255,.9);
@@ -84,6 +85,12 @@ const CSS = `
 .exf-viewer .exf-wt{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.62);border:1px solid rgba(30,30,30,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#1e1e1e;font-size:11px;line-height:1.6!important;
   letter-spacing:.04em;padding:8px 10px;line-height:1}
 .exf-viewer .exf-wt b{font-weight:600;margin-right:6px;opacity:.6}
+@container (max-width:560px){
+  .exf-viewer .exf-ui{right:8px;bottom:8px;gap:6px}
+  .exf-viewer .exf-btn{width:32px;height:32px}
+  .exf-viewer .exf-txtbtn{width:auto;padding:0 10px;font-size:11px}
+  .exf-viewer .exf-wt{top:8px;right:8px;left:auto;bottom:auto;padding:6px 8px;font-size:10px}
+}
 `;
 function injectCSS() {
   if (document.getElementById('exf-viewer-css')) return;
@@ -100,7 +107,7 @@ const SWATCH_CSS = { black: '#0a0c10', gray: '#383e42', grey: '#383e42', white: 
 
 const ICONS = {
   reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
-  spin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>',
+  spin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17.4C4.5 16.6 2 15 2 13c0-2.8 4.5-5 10-5s10 2.2 10 5c0 2.4-3.3 4.4-7.8 4.9"/><path d="M16.6 15.5 14.2 17.9 16.6 20.3"/></svg>',
   dims: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="8" width="19" height="8" rx="1"/><path d="M6.5 8v3M10.5 8v4M14.5 8v3M18.5 8v4"/></svg>',
   full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
 };
@@ -166,11 +173,10 @@ class ExfViewer {
       ${this.colors.length > 1 && el.dataset.swatches === 'true' ? `<div class="exf-sw" role="group" aria-label="Frame colour">${this.colors.map((c) =>
         `<button type="button" data-c="${c}" aria-label="${c[0].toUpperCase() + c.slice(1)}" title="${c[0].toUpperCase() + c.slice(1)}" style="background:${SWATCH_CSS[c]}"></button>`).join('')}</div>` : ''}
       <div class="exf-ui">
-        ${this.addonSrc ? `<button class="exf-btn exf-txtbtn" data-a="addon" aria-pressed="false">Add ${this.addonLabel}</button>` : ''}
-        ${this.showDimsBtn ? `<button class="exf-btn exf-txtbtn" data-a="dims" aria-pressed="false">Specifications</button>` : ''}
+        ${this.addonSrc ? `<button class="exf-btn exf-txtbtn" data-a="addon" aria-pressed="false">Show ${this.addonLabel}</button>` : ''}
+        ${this.showDimsBtn ? `<button class="exf-btn exf-txtbtn" data-a="dims" aria-pressed="false">Specs</button>` : ''}
         <button class="exf-btn" data-a="spin" aria-label="Toggle auto-rotate" title="Auto-rotate">${ICONS.spin}</button>
         <button class="exf-btn" data-a="reset" aria-label="Reset view" title="Reset view">${ICONS.reset}</button>
-        <button class="exf-btn" data-a="full" aria-label="Fullscreen" title="Fullscreen">${ICONS.full}</button>
       </div>`);
     this.loadEl = el.querySelector('.exf-load');
     this.barEl = el.querySelector('.exf-bar i');
@@ -334,7 +340,7 @@ class ExfViewer {
       this.addonOn = on;
       if (on) this.model.add(this.addon); else this.model.remove(this.addon);
       btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on));
-      btn.textContent = `${on ? 'Remove' : 'Add'} ${this.addonLabel}`;
+      btn.textContent = `${on ? 'Hide' : 'Show'} ${this.addonLabel}`;
       this.controls.autoRotate = false; this.el.classList.add('touched');
       this.layout(true);
     };
@@ -346,7 +352,7 @@ class ExfViewer {
       a.position.set(...this.addonPos); a.rotation.order = 'YXZ'; a.rotation.set(this.addonRot[0], this.addonRot[1], 0);
       this.addon = a; this.addonBusy = false; apply();
     };
-    const fail = (e) => { console.error('[exf-viewer]', e); this.addonBusy = false; btn.textContent = `Add ${this.addonLabel}`; };
+    const fail = (e) => { console.error('[exf-viewer]', e); this.addonBusy = false; btn.textContent = `Show ${this.addonLabel}`; };
     if (this.addonSrc.startsWith('#')) {
       const buf = (window.EXF_MODELS || {})[this.addonSrc.slice(1)];
       if (!buf) return fail(new Error('No in-memory model ' + this.addonSrc));
